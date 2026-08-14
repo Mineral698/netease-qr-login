@@ -58,3 +58,49 @@ python3 netease_qr_login.py --cred /path/to/.netease_cred
 
 网易云 weapi 加密：AES-CBC（固定密钥 `0CoJUm6Qyw8W8jud` + 随机 16 位 secret）+ RSA（公开公钥加密随机 secret）。
 接口：`/weapi/login/qrcode/unikey` 获取二维码，`/weapi/login/qrcode/check` 轮询状态。
+
+---
+
+## eryu 播放器服务（本仓库附带）
+
+本仓库同时托管 eryu 自托管播放器服务端源码：
+
+| 路径 | 说明 |
+|---|---|
+| `server/eryu.py` | 播放器服务（纯 Python stdlib，端口 9090，含 `/health`、搜索/播放/歌词/歌单/统计/分析等 API） |
+| `server/analyze_song.py` | 歌曲频谱分析（BPM/调性/能量曲线，需 librosa） |
+| `client/index.html` | 网页播放器前端（零依赖原生 JS） |
+
+```bash
+# 首次运行自动生成 server/.secret（X-Auth-Token 共享密钥，64 hex 字符）
+echo "MUSIC_U=your_cookie_here" > server/.netease_cred
+python3 server/eryu.py            # 监听 9090，浏览器打开 http://localhost:9090
+```
+
+所有 `/music/*` API 需携带 `X-Auth-Token: <server/.secret 内容>` 请求头。
+
+## Operit 平台插件（operit/eryu_music_client.js）
+
+将 eryu 播放器能力封装为 Operit 平台的 JS 包插件，AI 可直接调用搜索/播放/歌词/歌单/统计等 26 个工具，无需浏览器访问 9090。
+
+### 部署
+
+1. 将 `operit/eryu_music_client.js` 复制到 Operit 包目录：
+   `/sdcard/Android/data/com.ai.assistance.operit/files/packages/`
+2. 在 Operit 中启用并激活包 `eryu_music_client`
+3. 认证：插件自动读取 `ERYU_TOKEN` 环境变量或 `server/.secret` 文件（64 hex 字符）作为 X-Auth-Token
+
+### 工具清单（26 个）
+
+搜索/播放：`eryu_search`、`eryu_get_url`、`eryu_get_stream`、`eryu_get_lyric`
+播放列表：`eryu_get_playlist`、`eryu_playlists`、`eryu_playlist_songs`、`eryu_playlist_add/remove`、`eryu_playlists_create/rename/delete/add_song/remove_song`
+历史与推荐：`eryu_recent`、`eryu_daily`、`eryu_recent_add`
+用户与统计：`eryu_profile`、`eryu_stats`、`eryu_analyze_status`、`eryu_analyze`
+记忆与一起听：`eryu_memory`、`eryu_memory_save`、`eryu_listen_complete`、`eryu_listen_together`
+通用：`eryu_request`（任意 /music/* 端点兜底）
+
+### 修复记录（2026-08-14）
+
+- **根因**：插件内 base64 解码旧实现把 padding 段 `==` 当作数据遍历，多输出 2 个 NUL 字节，导致 X-Auth-Token 变成 66 字节，服务端校验时 header 解析在 64 位处报 `Unexpected char 0x00 at 64`。
+- **修复**：`clean = b64.slice(0, b64.length - pad)` 跳过 padding，精确还原 64 字节 token。
+- **验证**：搜索/播放地址/歌词/歌单/历史/推荐/统计读写全链路通过。
