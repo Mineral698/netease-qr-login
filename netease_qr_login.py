@@ -116,7 +116,7 @@ def main():
 
     last = None
     for _ in range(120):
-        r, headers = post("https://music.163.com/weapi/login/qrcode/check", {"key": unikey, "type": 1})
+        r, headers = post("https://music.163.com/weapi/login/qrcode/client/login", {"key": unikey, "type": 1})
         code = r.get("code")
         if code != last:
             log("STATUS " + str(code) + " " + json.dumps(r, ensure_ascii=False)[:200])
